@@ -104,6 +104,33 @@ class ESP32S31Commands(BaseCommands):
 
     ###################################### Commands ######################################
 
+    def burn_efuse(self, name_value_pairs: dict[str, str], force: bool = False):
+        self._check_sdc_ena(name_value_pairs, force)
+        super().burn_efuse(name_value_pairs, force)
+
+    def _check_sdc_ena(self, name_value_pairs: dict[str, str], force: bool):
+        """Refuse to enable the Secure Debug Controller (SDC).
+
+        SDC_ENA is a 2-bit eFuse: 0b01 / 0b10 enable the SDC, 0b00 / 0b11 disable it.
+        """
+        if "SDC_ENA" not in name_value_pairs:
+            return
+        efuse = self.efuses["SDC_ENA"]
+        # burn-efuse takes the complete new value of the field
+        new_value = efuse.convert_to_bitstring(name_value_pairs["SDC_ENA"]).uint
+        if new_value not in (0b01, 0b10):
+            return
+        msg = (
+            "The Secure Debug Controller (SDC) must not be enabled on the current "
+            f"{self.CHIP_NAME} chip revisions: the SDC certificate authentication "
+            "is not reliable on them, so an enabled SDC can be used to re-open the "
+            "debug interfaces of a locked device. "
+            "Burn SDC_ENA eFuse with the value 3 to permanently disable the SDC."
+        )
+        if not force:
+            raise esptool.FatalError(f"{msg} Use --force flag to override this check.")
+        log.warn(f"{msg} Continuing because --force is set.")
+
     def calib_info(self):
         log.print("Block version:", self.efuses.get_block_version())
         if self.efuses.get_block_version() >= 2:

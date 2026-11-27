@@ -108,9 +108,16 @@ Below is a sample HSM config file (``hsm_config.ini``) for using `SoftHSMv2 <htt
     Enabling the Secure Debug Controller
     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+    .. warning::
+        Do not enable SDC on the current {IDF_TARGET_NAME} chip revisions. The SDC certificate authentication is not reliable on these revisions, so a device with SDC enabled does not get the protection described in this section and its debug interfaces can be re-opened. ``espefuse`` refuses to burn ``SDC_ENA`` to an enabling value unless ``--force`` is given.
+
+        SDC is disabled by default (``SDC_ENA`` is ``0``). To make sure it can never be enabled on a device, burn ``SDC_ENA`` to ``3``: ::
+
+            espefuse -p $PORT burn-efuse SDC_ENA 3
+
     Before any other SDC step, the SDC feature itself must be enabled on the device by burning the ``SDC_ENA`` eFuse to ``1``. This is the very first provisioning step: until ``SDC_ENA`` is set, the device does not act on SDC commands and ``esptool read-sdc-chip-info`` (and certificate verification) will fail. ::
 
-        espefuse -p $PORT burn-efuse SDC_ENA 1
+        espefuse -p $PORT burn-efuse SDC_ENA 1 --force
 
     Replace ``$PORT`` with your device port (e.g., ``/dev/ttyUSB0``).
 

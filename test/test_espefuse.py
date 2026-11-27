@@ -1036,6 +1036,30 @@ class TestBurnEfuseCommands(EfuseTestCase):
         )
         self.espefuse_py("burn-efuse DIS_USB_SERIAL_JTAG 1 --force")
 
+    @pytest.mark.skipif(arg_chip != "esp32s31", reason="ESP32-S31-only")
+    def test_burn_efuse_sdc_ena(self):
+        # Enabling the SDC (0b01 / 0b10) is refused unless --force is used
+        for value in (1, 2):
+            self.espefuse_py(
+                f"burn-efuse SDC_ENA {value}",
+                check_msg="A fatal error occurred: The Secure Debug Controller (SDC) "
+                "must not be enabled",
+                ret_code=2,
+            )
+        # Permanently disabling the SDC (0b11) is always allowed
+        self.espefuse_py("burn-efuse SDC_ENA 3")
+        output = self.espefuse_py("summary")
+        assert "= 3 R/W (0b11)" in output
+
+    @pytest.mark.skipif(arg_chip != "esp32s31", reason="ESP32-S31-only")
+    def test_burn_efuse_sdc_ena_force(self):
+        output = self.espefuse_py("burn-efuse SDC_ENA 1 --force")
+        assert "Continuing because --force is set." in output
+        # An already enabled SDC can still be disabled permanently
+        self.espefuse_py("burn-efuse SDC_ENA 3")
+        output = self.espefuse_py("summary")
+        assert "= 3 R/W (0b11)" in output
+
 
 class TestBurnKeyCommands(EfuseTestCase):
     @pytest.mark.skipif(arg_chip != "esp32", reason="ESP32-only")
