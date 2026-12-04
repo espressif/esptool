@@ -1499,7 +1499,8 @@ class ESPLoader(object):
         byte, sent over the wire.
 
         After writing command byte, writes 'data' to MOSI and then
-        reads back 'read_bits' of reply on MISO. Result is a number.
+        reads back 'read_bits' of reply on MISO. Result is a number. For
+        0 < read_bits < 32 it holds only the low 'read_bits' bits of the reply.
         """
 
         # SPI_USR register flags
@@ -1613,6 +1614,10 @@ class ESPLoader(object):
         wait_done()
 
         status = self.read_reg(SPI_W0_REG)
+        # Bits of W0 above read_bits are not written by the command and can hold
+        # stale data from an earlier flash read, even though W0 was cleared above.
+        if 0 < read_bits < 32:
+            status &= (1 << read_bits) - 1
         # restore some SPI controller registers
         self.write_reg(SPI_USR_REG, old_spi_usr)
         self.write_reg(SPI_USR2_REG, old_spi_usr2)

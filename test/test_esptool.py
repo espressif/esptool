@@ -49,6 +49,8 @@ import pytest
 try:
     import esptool
     import espefuse
+    from esptool.loader import ESPLoader
+    from esptool.targets.esp32p4 import ESP32P4ROM
 except ImportError:
     need_to_install_package_err()
 
@@ -1105,6 +1107,37 @@ class TestFlashDetection(EsptoolTestCase):
         res = self.run_esptool("read_flash_sfdp 1 3")
         assert "SFDP[1..3]: 46 44 50 " in res
 
+    @pytest.mark.skipif(
+        "ESPTOOL_TEST_USB_OTG" in os.environ,
+        reason="May cause port disappearing in USB-OTG mode on CI.",
+    )
+    def test_flash_id_and_status_after_read(self):
+        def read_flash_id():
+            esp.cache["flash_id"] = None
+            return esp.flash_id()
+
+        esp = esptool.get_default_connected_device(
+            [arg_port], arg_port, 10, 115200, arg_chip
+        )
+        try:
+            esp = esp.run_stub()
+            flash_id = read_flash_id()
+            status = esp.read_status(2)
+            # The reference values are checked too, in case W0 already held stale
+            # data from an earlier flash command when they were taken
+            assert flash_id <= 0xFFFFFF
+            assert status <= 0xFFFF
+            esp.erase_region(0x0, 0x1000)
+            # Erased flash reads 0xFF, so leftover read data sets the upper bits
+            assert esp.read_flash(0x0, 4) == b"\xff" * 4
+            assert read_flash_id() == flash_id
+            # Not compared with the reference value: on an XMC flash, RDSR2 returned
+            # 0x3C before the erase and 0x00 after it
+            assert esp.read_status(2) <= 0xFFFF
+        finally:
+            esp.hard_reset()
+            esp._port.close()
+
 
 @pytest.mark.skipif(
     os.getenv("ESPTOOL_TEST_SPI_CONN") is None, reason="Needs external flash"
@@ -1960,3 +1993,59 @@ class TestConfigFile(EsptoolTestCase):
             assert "Retrying failed connection" in output
             for _ in range(connect_attempts):
                 assert "Connecting........" in output
+
+
+@pytest.mark.host_test
+class TestSpiflashCommandMask:
+    """Host tests for ESPLoader.run_spiflash_command() result masking."""
+
+    SPI_W0_REG = ESP32P4ROM.SPI_REG_BASE + ESP32P4ROM.SPI_W0_OFFS
+
+    # W0 after a 24-bit RDID on ESP32-P4 rev3.2 following a flash read: the
+    # upper byte is left over from the earlier read.
+    RDID_W0_WITH_JUNK = 0x6F1940C8
+
+    @classmethod
+    def _make_loader(cls, w0_values):
+        """Return a mock loader whose W0 reads yield w0_values in order."""
+        loader = MagicMock()
+        for attr in (
+            "SPI_REG_BASE",
+            "SPI_USR_OFFS",
+            "SPI_USR1_OFFS",
+            "SPI_USR2_OFFS",
+            "SPI_MOSI_DLEN_OFFS",
+            "SPI_MISO_DLEN_OFFS",
+            "SPI_W0_OFFS",
+            "SPI_ADDR_REG_MSB",
+        ):
+            setattr(loader, attr, getattr(ESP32P4ROM, attr))
+        w0_iter = iter(w0_values)
+
+        def read_reg(addr):
+            # SPI_CMD_REG reads 0, so the command is reported as completed.
+            return next(w0_iter) if addr == cls.SPI_W0_REG else 0
+
+        loader.read_reg.side_effect = read_reg
+        loader.run_spiflash_command.side_effect = lambda *args, **kwargs: (
+            ESPLoader.run_spiflash_command(loader, *args, **kwargs)
+        )
+        return loader
+
+    @pytest.mark.parametrize(
+        "read_bits, expected",
+        [
+            (24, 0x1940C8),
+            (8, 0xC8),
+            (32, RDID_W0_WITH_JUNK),
+        ],
+    )
+    def test_result_masked_to_read_bits(self, read_bits, expected):
+        loader = self._make_loader([self.RDID_W0_WITH_JUNK])
+        result = ESPLoader.run_spiflash_command(loader, 0x9F, read_bits=read_bits)
+        assert result == expected
+
+    def test_read_status_ignores_junk_above_status_byte(self):
+        # Each 8-bit RDSR/RDSR2 read returns a valid low byte with junk above it.
+        loader = self._make_loader([0x6F1940C8, 0x5F194002])
+        assert ESPLoader.read_status(loader, num_bytes=2) == 0x02C8
