@@ -1336,7 +1336,7 @@ def expand_file_arguments(argv: list[str]) -> list[str]:
     for arg in argv:
         if arg.startswith("@"):
             expanded = True
-            with open(arg[1:]) as f:
+            with open(arg[1:], encoding="utf-8-sig") as f:
                 for line in f.readlines():
                     new_args += shlex.split(line)
         else:
