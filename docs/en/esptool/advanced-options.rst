@@ -157,6 +157,8 @@ Specifying Arguments via File
 
 Anywhere on the esptool command line, you can specify a file name as ``@filename.txt`` to read one or more arguments from text file ``filename.txt``. Arguments can be separated by newlines or spaces, quotes can be used to enclose arguments that span multiple words. Arguments read from the text file are expanded exactly as if they had appeared in that order on the esptool command line.
 
+The file is read as UTF-8 (a byte order mark is accepted). If it is not valid UTF-8, the system locale encoding is used instead. Prefer UTF-8 when the file contains non-ASCII paths.
+
 An example of this is available in the :ref:`merge-bin <merge-bin>` command description.
 
 .. note::
