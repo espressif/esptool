@@ -1177,9 +1177,15 @@ def expand_file_arguments(argv):
     for arg in argv:
         if arg.startswith("@"):
             expanded = True
-            with open(arg[1:], "r") as f:
-                for line in f.readlines():
-                    new_args += shlex.split(line)
+            try:
+                with open(arg[1:], encoding="utf-8-sig") as f:
+                    lines = f.readlines()
+            except UnicodeDecodeError:
+                # Not UTF-8, e.g. saved in a legacy Windows code page
+                with open(arg[1:]) as f:
+                    lines = f.readlines()
+            for line in lines:
+                new_args += shlex.split(line)
         else:
             new_args.append(arg)
     if expanded:

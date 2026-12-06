@@ -2049,3 +2049,36 @@ class TestSpiflashCommandMask:
         # Each 8-bit RDSR/RDSR2 read returns a valid low byte with junk above it.
         loader = self._make_loader([0x6F1940C8, 0x5F194002])
         assert ESPLoader.read_status(loader, num_bytes=2) == 0x02C8
+
+
+@pytest.mark.host_test
+class TestExpandFileArguments:
+    @pytest.mark.parametrize(
+        "encoding, user",
+        [
+            ("utf-8", "홍길동"),
+            ("utf-8-sig", "홍길동"),
+            # Not UTF-8, so read with the locale encoding
+            ("cp1252", "José"),
+        ],
+    )
+    def test_file_encoding(self, tmp_path, monkeypatch, encoding, user):
+        # Paths in an @file often contain the user's name
+        image = f"C:/Users/{user}/blink/build/blink.bin"
+        args_file = tmp_path / "flash_args"
+        args_file.write_text(f'write_flash 0x10000 "{image}"\n', encoding=encoding)
+
+        real_open = open
+
+        def locale_open(file, mode="r", *args, **kwargs):
+            # Simulate a Windows locale encoding that can't decode UTF-8 text
+            if "b" not in mode and not args and "encoding" not in kwargs:
+                kwargs["encoding"] = "cp1252"
+            return real_open(file, mode, *args, **kwargs)
+
+        monkeypatch.setattr(esptool, "open", locale_open, raising=False)
+        assert esptool.expand_file_arguments([f"@{args_file}"]) == [
+            "write_flash",
+            "0x10000",
+            image,
+        ]
