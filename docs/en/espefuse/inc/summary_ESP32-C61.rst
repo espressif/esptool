@@ -15,7 +15,10 @@
                                                       \ 1: disabled\\ 0: enabled\\
    DIS_DIRECT_BOOT (BLOCK0)                           Represents whether direct boot mode is disabled or = False R/W (0b0)
                                                       enabled.\\ 1. Disable\\ 0: Enable\\
-   UART_PRINT_CONTROL (BLOCK0)                        Represents the types of UART printing              = 0 R/W (0b00)
+   UART_PRINT_CONTROL (BLOCK0)                        Represents the types of UART printing. 00: Force e = 0 R/W (0b00)
+                                                      nable printing. 01: Enable printing when GPIO8 is
+                                                      low at reset. 10: Enable printing when GPIO8 is hi
+                                                      gh at reset. 11: Force disable printing
    HYS_EN_PAD (BLOCK0)                                Represents whether the hysteresis function of corr = False R/W (0b0)
                                                       esponding PAD is enabled.\\ 1: enabled\\ 0:disable
                                                       d\\
@@ -55,10 +58,10 @@
 
    Jtag fuses:
    JTAG_SEL_ENABLE (BLOCK0)                           Represents whether the selection between usb_to_jt = False R/W (0b0)
-                                                      ag and pad_to_jtag through strapping gpio15 when b
-                                                      oth EFUSE_DIS_PAD_JTAG and EFUSE_DIS_USB_JTAG are
-                                                      equal to 0 is enabled or disabled.\\ 1: enabled\\
-                                                      0: disabled\\
+                                                      ag and pad_to_jtag through strapping GPIO7 when bo
+                                                      th EFUSE_DIS_PAD_JTAG and EFUSE_DIS_USB_JTAG are e
+                                                      qual to 0 is enabled or disabled. 1: enabled 0: di
+                                                      sabled
    DIS_PAD_JTAG (BLOCK0)                              Represents whether JTAG is disabled in the hard wa = False R/W (0b0)
                                                       y(permanently).\\ 1: disabled\\ 0: enabled\\
 
