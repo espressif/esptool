@@ -52,9 +52,9 @@
     DIS_DIRECT_BOOT (BLOCK0)                           Represents whether direct boot mode is disabled or = False R/W (0b0)
                                                         enabled. 1: disabled 0: enabled
     UART_PRINT_CONTROL (BLOCK0)                        Represents the type of UART printing. 00: force en = 0 R/W (0b00)
-                                                       able printing 01: enable printing when GPIO8 is re
-                                                       set at low level 10: enable printing when GPIO8 is
-                                                        reset at high level 11: force disable printing
+                                                       able printing 01: enable printing when GPIO is res
+                                                       et at low level 10: enable printing when GPIO is r
+                                                       eset at high level 11: force disable printing
     HUK_GEN_STATE (BLOCK0)                             Represents whether the HUK generate mode is valid. = 0 R/W (0b00000)
                                                        Odd count of bits with a value of 1: InvalidEven c
                                                        ount of bits with a value of 1: Valid
@@ -89,10 +89,10 @@
 
     Jtag fuses:
     JTAG_SEL_ENABLE (BLOCK0)                           Represents whether the selection between usb_to_jt = False R/W (0b0)
-                                                       ag and pad_to_jtag through strapping gpio15 when b
-                                                       oth EFUSE_DIS_PAD_JTAG and EFUSE_DIS_USB_JTAG are
-                                                       equal to 0 is enabled or disabled. 1: enabled 0: d
-                                                       isabled
+                                                       ag and pad_to_jtag through strapping pin when both
+                                                        EFUSE_DIS_PAD_JTAG and EFUSE_DIS_USB_JTAG are equ
+                                                       al to 0 is enabled or disabled. 1: enabled 0: disa
+                                                       bled
     DIS_PAD_JTAG (BLOCK0)                              Represents whether JTAG is disabled in the hard wa = False R/W (0b0)
                                                        y(permanently). 1: disabled 0: enabled
     SOFT_DIS_JTAG (BLOCK0)                             Represents whether JTAG is disabled in soft way. O = 0 R/W (0b000)
