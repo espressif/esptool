@@ -3064,3 +3064,28 @@ class TestMissingUsbDescriptorsUsbOtg(EsptoolTestCase):
         assert "Stub flasher running." in output
         assert "Hash of data verified." in output
         self.verify_readback(0, 50 * 1024, "images/fifty_kb.bin")
+
+
+@pytest.mark.host_test
+class TestExpandFileArguments:
+    @pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+    def test_file_is_read_as_utf8(self, tmp_path, monkeypatch, encoding):
+        # Paths in an @file often contain the user's name
+        image = "C:/Users/홍길동/blink/build/blink.bin"
+        args_file = tmp_path / "flash_args"
+        args_file.write_text(f'write-flash 0x10000 "{image}"\n', encoding=encoding)
+
+        real_open = open
+
+        def locale_open(file, mode="r", *args, **kwargs):
+            # Simulate a Windows locale encoding that can't decode UTF-8 text
+            if "b" not in mode and not args and "encoding" not in kwargs:
+                kwargs["encoding"] = "cp1252"
+            return real_open(file, mode, *args, **kwargs)
+
+        monkeypatch.setattr(esptool, "open", locale_open, raising=False)
+        assert esptool.expand_file_arguments([f"@{args_file}"]) == [
+            "write-flash",
+            "0x10000",
+            image,
+        ]
