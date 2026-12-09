@@ -1549,7 +1549,8 @@ def write_flash(
         if set_flash_size and flash_end and set_flash_size > flash_end:
             log.warn(
                 f"Set flash_size {flash_size} "
-                f"is larger than the available flash size of {flash_end_str}."
+                f"is larger than the available flash size of {flash_end_str}. "
+                "The image may not boot."
             )
 
     # Verify file sizes fit in the set flash_size, or real flash size if smaller
