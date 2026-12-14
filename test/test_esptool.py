@@ -36,8 +36,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-pytestmark = pytest.mark.linux_host_test
-
 # Link command line options --port, --chip, --baud, --with-trace, and --preload-port
 from conftest import (
     IMAGES_FIXTURES_DIR,
@@ -256,6 +254,7 @@ def wait_for_port(port):
 # EsptoolTestCase. pytest collects class marks along the MRO with the base
 # class first, so a flaky(reruns=0) on a subclass would not override the rerun
 # mark.
+@pytest.mark.linux_host_test
 class EsptoolHelpers:
     def run_espsecure(self, args):
         cmd = [sys.executable, "-m", "espsecure"] + args.split(" ")
@@ -2730,6 +2729,7 @@ class TestESPObjectOperations(EsptoolTestCase):
 
 
 @pytest.mark.host_test
+@pytest.mark.skipif(os.name == "nt", reason="Runs the .py scripts directly, Unix only")
 class TestOldScripts:
     def _run_old_script_help(self, script: str) -> str:
         output = subprocess.check_output([script, "-h"], stderr=subprocess.STDOUT)
