@@ -51,11 +51,12 @@
        = 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 R/W
 
     Jtag fuses:
-    JTAG_SEL_ENABLE (BLOCK0)                           Represents whether the selection between usb_to_jt = False R/W (0b0)
-                                                      ag and pad_to_jtag through strapping gpio15 when b
-                                                      oth EFUSE_DIS_PAD_JTAG and EFUSE_DIS_USB_JTAG are
-                                                      equal to 0 is enabled or disabled.\\ 1: enabled\\
-                                                      0: disabled\\
+    JTAG_SEL_ENABLE (BLOCK0)                           Represents whether the selection of a JTAG signal  = False R/W (0b0)
+                                                       source through the strapping pin value is enabled
+                                                       when both EFUSE_DIS_PAD_JTAG and
+                                                       EFUSE_DIS_USB_JTAG are configured to 0. For more
+                                                       information; please refer to Chapter Placeholder.
+                                                       1: Enabled 0: Disabled
     DIS_PAD_JTAG (BLOCK0)                              Represents whether JTAG is disabled in the hard wa = False R/W (0b0)
                                                       y(permanently).\\ 1: disabled\\ 0: enabled\\
 
