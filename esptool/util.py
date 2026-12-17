@@ -118,7 +118,8 @@ def get_bytes(input: ImageSource) -> tuple[bytes, str | None]:
         pos = input.tell()
         data = input.read()
         input.seek(pos)  # Reset the file pointer
-        source = input.name
+        # In-memory streams such as io.BytesIO have no name
+        source = getattr(input, "name", None)
     else:
         raise FatalError(f"Invalid input type {type(input)}")
     return data, source

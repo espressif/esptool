@@ -1,3 +1,4 @@
+import io
 import os
 import os.path
 import subprocess
@@ -207,3 +208,12 @@ class TestImageInfo:
             except OSError:
                 pass
             os.unlink(file)
+
+    def test_in_memory_stream(self, capsys):
+        # An io.BytesIO is an IO[bytes] without a name attribute
+        from esptool.cmds import image_info
+
+        image_info(io.BytesIO(read_image("bootloader_esp32c3.bin")), chip="esp32c3")
+        out = capsys.readouterr().out
+        assert "Entry point: 0x403c0000" in out
+        assert "Segments: 4" in out
