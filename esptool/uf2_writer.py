@@ -5,7 +5,7 @@
 import hashlib
 import struct
 
-from esptool.util import div_roundup
+from esptool.util import FatalError, div_roundup
 
 
 class UF2Writer:
@@ -37,6 +37,13 @@ class UF2Writer:
             if chunk_size is None
             else chunk_size
         )
+        max_chunk_size = self.UF2_DATA_SIZE - self.UF2_MD5_PART_SIZE
+        if not 0 < self.CHUNK_SIZE <= max_chunk_size:
+            raise FatalError(
+                f"UF2 chunk size must be between 1 and {max_chunk_size} bytes"
+                f"{' with MD5 checksums enabled' if md5_enabled else ''}, "
+                f"got {self.CHUNK_SIZE}."
+            )
         self.f = open(output_file, "wb")
 
     def __enter__(self) -> "UF2Writer":
@@ -68,6 +75,10 @@ class UF2Writer:
             self.chip_id,
         )
         block += chunk
+        # Pad the data area so that the MD5 region, when present, occupies
+        # its last 24 bytes as the UF2 specification requires, instead of
+        # following the payload directly in short blocks.
+        block += b"\x00" * (self.UF2_DATA_SIZE - self.UF2_MD5_PART_SIZE - len_chunk)
 
         if self.md5_enabled:
             md5_part = struct.pack("<II", addr, len_chunk)
@@ -75,7 +86,6 @@ class UF2Writer:
             assert len(md5_part) == self.UF2_MD5_PART_SIZE
 
             block += md5_part
-        block += b"\x00" * (self.UF2_DATA_SIZE - self.UF2_MD5_PART_SIZE - len_chunk)
         block += self._to_uint32(self.UF2_FINAL_MAGIC)
         assert len(block) == self.UF2_BLOCK_SIZE
         self.f.write(block)
