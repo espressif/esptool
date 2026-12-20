@@ -3558,7 +3558,6 @@ def elf2image(
                             "Try to set MMU page size parameter manually."
                         )
 
-    # ELFSection is a subclass of ImageSegment, so can use interchangeably
     image.segments = e.segments if use_segments else e.sections
     if pad_to_size:
         image.pad_to_size = flash_size_bytes(pad_to_size)

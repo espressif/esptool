@@ -1,4 +1,5 @@
 import hashlib
+import io
 import math
 import os
 import os.path
@@ -10,6 +11,7 @@ import sys
 import pytest
 from conftest import (
     ELF2IMAGE_FIXTURES_DIR,
+    IMAGES_FIXTURES_DIR,
     need_to_install_package_err,
 )
 from elf_builder import build_elf
@@ -305,6 +307,59 @@ class TestESP32Image(BaseTestCase):
         assert len(image.segments) == 3
         for section in [".iram1.text", ".iram_pool_1.text", ".dram0.rodata"]:
             self.assertImageContainsSection(image, ELF, section)
+
+    @pytest.mark.parametrize(
+        "chip,filename",
+        [
+            ("esp32", "bootloader_esp32.bin"),
+            ("esp32s2", "esp_idf_blink_esp32s2.bin"),
+            ("esp32c3", "bootloader_esp32c3.bin"),
+        ],
+    )
+    @pytest.mark.parametrize("ram_only_header", [False, True])
+    def test_save_loaded_image(self, chip, filename, ram_only_header, tmp_path):
+        # Segments loaded from a .bin file are plain ImageSegments without
+        # a name; saving such an image must not raise AttributeError.
+        image = esptool.bin_image.LoadFirmwareImage(
+            chip, str(IMAGES_FIXTURES_DIR / filename)
+        )
+        image.ram_only_header = ram_only_header
+        addrs = sorted(segment.addr for segment in image.segments)
+        out = tmp_path / filename
+        image.save(str(out))
+        assert out.stat().st_size > 0
+        if not ram_only_header:
+            reloaded = esptool.bin_image.LoadFirmwareImage(chip, str(out))
+            assert sorted(segment.addr for segment in reloaded.segments) == addrs
+
+    @pytest.mark.parametrize(
+        "name,expected_label",
+        [
+            (".iram0.text", ".iram0.text"),
+            ("", "segment at 0x40080000"),
+        ],
+    )
+    def test_save_segment_invalid_length(self, name, expected_label):
+        image = esptool.bin_image.ESP32FirmwareImage()
+        buf = io.BytesIO()
+        buf.seek(24)  # past the image header (default elf_sha256_offset is 0)
+        # Non-multiple-of-4 length (set after __init__, which pads non-zero addrs)
+        seg = esptool.bin_image.ImageSegment(0x40080000, b"\x00" * 4, name=name)
+        seg.data = b"\x00" * 3
+        with pytest.raises(
+            esptool.util.FatalError,
+            match=rf"Invalid length 0x3 of {re.escape(expected_label)}\. "
+            r"It has to be multiple of 4\.",
+        ):
+            image.save_segment(buf, seg)
+        # >= 16 MB length
+        seg.data = b"\x00" * 0x1000000
+        with pytest.raises(
+            esptool.util.FatalError,
+            match=rf"Invalid length 0x1000000 of {re.escape(expected_label)}\. "
+            r"The 16 MB limit has been exceeded\.",
+        ):
+            image.save_segment(buf, seg)
 
     def test_app_template(self):
         ELF = "esp32-app-template.elf"
