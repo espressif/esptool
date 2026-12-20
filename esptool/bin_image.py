@@ -865,7 +865,9 @@ class ESP32FirmwareImage(BaseFirmwareImage):
                 # and checksum (ROM bootloader will only care for RAM segments and its
                 # correct checksums)
                 for segment in ram_segments:
-                    checksum = self.save_segment(f, segment, checksum, segment.name)
+                    checksum = self.save_segment(
+                        f, segment, checksum, getattr(segment, "name", None)
+                    )
                     total_segments += 1
                 self.append_checksum(f, checksum)
 
@@ -888,7 +890,9 @@ class ESP32FirmwareImage(BaseFirmwareImage):
 
                     pad_len -= self.ROM_LOADER.BOOTLOADER_FLASH_OFFSET
                     pad_segment = ImageSegment(0, b"\x00" * pad_len, f.tell())
-                    self.save_segment(f, pad_segment, None, segment.name)
+                    self.save_segment(
+                        f, pad_segment, None, getattr(segment, "name", None)
+                    )
                     total_segments += 1
                     # check the alignment
                     assert (f.tell() + 8 + self.ROM_LOADER.BOOTLOADER_FLASH_OFFSET) % (
@@ -913,7 +917,7 @@ class ESP32FirmwareImage(BaseFirmwareImage):
                         else:
                             pad_segment = ImageSegment(0, b"\x00" * pad_len, f.tell())
                         checksum = self.save_segment(
-                            f, pad_segment, checksum, segment.name
+                            f, pad_segment, checksum, getattr(segment, "name", None)
                         )
                         total_segments += 1
                     else:
@@ -927,7 +931,9 @@ class ESP32FirmwareImage(BaseFirmwareImage):
 
                 # flash segments all written, so write any remaining RAM segments
                 for segment in ram_segments:
-                    checksum = self.save_segment(f, segment, checksum, segment.name)
+                    checksum = self.save_segment(
+                        f, segment, checksum, getattr(segment, "name", None)
+                    )
                     total_segments += 1
 
             if self.secure_pad:

@@ -10,6 +10,7 @@ import sys
 import pytest
 from conftest import (
     ELF2IMAGE_FIXTURES_DIR,
+    IMAGES_FIXTURES_DIR,
     need_to_install_package_err,
 )
 from elf_builder import build_elf
@@ -305,6 +306,30 @@ class TestESP32Image(BaseTestCase):
         assert len(image.segments) == 3
         for section in [".iram1.text", ".iram_pool_1.text", ".dram0.rodata"]:
             self.assertImageContainsSection(image, ELF, section)
+
+    @pytest.mark.parametrize(
+        "chip,filename",
+        [
+            ("esp32", "bootloader_esp32.bin"),
+            ("esp32s2", "esp_idf_blink_esp32s2.bin"),
+            ("esp32c3", "bootloader_esp32c3.bin"),
+        ],
+    )
+    @pytest.mark.parametrize("ram_only_header", [False, True])
+    def test_save_loaded_image(self, chip, filename, ram_only_header, tmp_path):
+        # Segments loaded from a .bin file are plain ImageSegments without
+        # a name; saving such an image must not raise AttributeError.
+        image = esptool.bin_image.LoadFirmwareImage(
+            chip, str(IMAGES_FIXTURES_DIR / filename)
+        )
+        image.ram_only_header = ram_only_header
+        addrs = sorted(segment.addr for segment in image.segments)
+        out = tmp_path / filename
+        image.save(str(out))
+        assert out.stat().st_size > 0
+        if not ram_only_header:
+            reloaded = esptool.bin_image.LoadFirmwareImage(chip, str(out))
+            assert sorted(segment.addr for segment in reloaded.segments) == addrs
 
     def test_app_template(self):
         ELF = "esp32-app-template.elf"
