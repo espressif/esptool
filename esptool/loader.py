@@ -1163,6 +1163,35 @@ class ESPLoader:
                 raise
             pass
 
+    def _flash_begin_command(
+        self, description, op, params, timeout, size, offset, logging=True
+    ):
+        """Time the ROM command including the wait for its reply."""
+        if self.IS_STUB or not size or not logging:
+            self.check_command(description, op, params, timeout=timeout)
+            return
+
+        limit = min(timeout, MAX_TIMEOUT)
+        start = time.monotonic()
+        try:
+            self.check_command(description, op, params, timeout=timeout)
+        except (FatalError, OSError):
+            elapsed = time.monotonic() - start
+            log.warn(
+                f"ROM flash begin failed at {offset:#x} ({size} bytes) "
+                f"after {elapsed:.3f}s (timeout {limit:.3f}s)."
+            )
+            raise
+
+        elapsed = time.monotonic() - start
+        log.print(f"Took {elapsed:.2f}s to erase flash block.")
+        if limit > 0 and elapsed >= 0.8 * limit:
+            level = "Critical" if elapsed > 0.95 * limit else "Slow"
+            log.warn(
+                f"{level} ROM erase time at {offset:#x} ({size} bytes): "
+                f"{elapsed:.3f}s ({elapsed / limit:.1%} of {limit:.3f}s timeout)."
+            )
+
     def flash_begin(self, size, offset, encrypted_write=False, logging=True):
         """
         Start downloading to Flash (performs an erase)
@@ -1172,7 +1201,6 @@ class ESPLoader:
         num_blocks = (size + self.FLASH_WRITE_SIZE - 1) // self.FLASH_WRITE_SIZE
         erase_size = self.get_erase_size(offset, size)
 
-        t = time.time()
         if self.IS_STUB:
             timeout = DEFAULT_TIMEOUT
         else:
@@ -1188,14 +1216,15 @@ class ESPLoader:
         if self.IS_STUB or self.CHIP_NAME not in ("ESP32", "ESP8266"):
             params += struct.pack("<I", 1 if encrypted_write else 0)
 
-        self.check_command(
+        self._flash_begin_command(
             "enter flash download mode",
             self.ESP_CMDS["FLASH_BEGIN"],
             params,
-            timeout=timeout,
+            timeout,
+            size,
+            offset,
+            logging,
         )
-        if size != 0 and not self.IS_STUB and logging:
-            log.print(f"Took {time.time() - t:.2f}s to erase flash block.")
         return num_blocks
 
     def flash_block(self, data, seq, timeout=DEFAULT_TIMEOUT, encrypted=False):
@@ -1534,7 +1563,6 @@ class ESPLoader:
         num_blocks = (compsize + self.FLASH_WRITE_SIZE - 1) // self.FLASH_WRITE_SIZE
         erase_blocks = (size + self.FLASH_WRITE_SIZE - 1) // self.FLASH_WRITE_SIZE
 
-        t = time.time()
         if self.IS_STUB:
             write_size = (
                 size  # stub expects number of bytes here, manages erasing internally
@@ -1556,15 +1584,14 @@ class ESPLoader:
         if self.IS_STUB or self.CHIP_NAME not in ("ESP32", "ESP8266"):
             params += struct.pack("<I", 1 if encrypted_write else 0)
 
-        self.check_command(
+        self._flash_begin_command(
             "enter compressed flash mode",
             self.ESP_CMDS["FLASH_DEFL_BEGIN"],
             params,
-            timeout=timeout,
+            timeout,
+            write_size,
+            offset,
         )
-        if size != 0 and not self.IS_STUB:
-            # (stub erases as it writes, but ROM loaders erase on begin)
-            log.print(f"Took {time.time() - t:.2f}s to erase flash block.")
         return num_blocks
 
     @stub_and_esp32_function_only

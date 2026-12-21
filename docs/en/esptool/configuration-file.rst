@@ -121,6 +121,13 @@ Complete list of configurable options:
 
     On the other hand, ``open_port_attempts`` is the number of attempts to look for a port to open. When starting the command, the port does not have to be available. This can be useful when the chip is in deep sleep and is connected using USB-Serial/JTAG. In such cases, the port can disappear.
 
+When writing with ``--no-stub``, the ROM erases flash before accepting data.
+Esptool measures the time from sending the flash begin command to receiving its
+reply, including communication delays. It warns at 80% of the effective erase
+timeout and marks the warning critical above 95%. The timeout depends on the
+erase size and ``erase_region_timeout_per_mb``, subject to the default timeout
+floor and ``max_timeout`` cap. Warnings do not change the timeout or retry policy.
+
 .. _custom-reset-sequences:
 
 Custom Reset Sequences
