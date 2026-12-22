@@ -1597,3 +1597,45 @@ class TestSDCCertificate(EspSecureTestCase):
                 )
             out = exc.value.output.decode()
             assert "MAC" in out and "file size" in out
+
+
+@pytest.mark.host_test
+class TestOutputIsNotInput:
+    """The output must not overwrite an input, however the path is spelled."""
+
+    def test_same_file_spellings_are_rejected(self, tmp_path, monkeypatch):
+        import esptool
+
+        key = tmp_path / "key.bin"
+        key.write_bytes(b"secret")
+        hardlink = tmp_path / "hardlink.bin"
+        os.link(key, hardlink)
+        monkeypatch.chdir(tmp_path)
+
+        spellings = [
+            str(key),
+            os.path.join(str(tmp_path), ".", "key.bin"),
+            "key.bin",  # relative spelling of the absolute input path
+            str(hardlink),
+        ]
+        link = tmp_path / "link.bin"
+        try:
+            link.symlink_to(key)
+        except OSError:
+            pass  # symlink creation is not always permitted (e.g. Windows)
+        else:
+            spellings.append(str(link))
+        for output in spellings:
+            with open(key, "rb") as f:
+                with pytest.raises(esptool.FatalError, match="should not be the same"):
+                    espsecure._check_output_is_not_input(f, output)
+
+    def test_different_and_missing_output_is_allowed(self, tmp_path):
+        key = tmp_path / "key.bin"
+        key.write_bytes(b"secret")
+
+        with open(key, "rb") as f:
+            # A different existing file and a not-yet-created output are fine.
+            espsecure._check_output_is_not_input(f, str(tmp_path / "other.bin"))
+            (tmp_path / "other.bin").write_bytes(b"other")
+            espsecure._check_output_is_not_input(f, str(tmp_path / "other.bin"))

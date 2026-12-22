@@ -1651,9 +1651,16 @@ def encrypt_flash_data(
 
 
 def _samefile(p1, p2):
-    return os.path.normcase(os.path.normpath(p1)) == os.path.normcase(
-        os.path.normpath(p2)
-    )
+    try:
+        # Resolves relative vs. absolute spellings, symlinks and hard links
+        # to the same file, which a plain path comparison would miss.
+        return os.path.samefile(p1, p2)
+    except OSError:
+        # One path does not exist yet (e.g. an output that has not been
+        # created), so compare absolute spellings instead.
+        return os.path.normcase(os.path.abspath(p1)) == os.path.normcase(
+            os.path.abspath(p2)
+        )
 
 
 def _check_output_is_not_input(
