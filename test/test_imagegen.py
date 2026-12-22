@@ -10,6 +10,7 @@ import sys
 import pytest
 from conftest import (
     ELF2IMAGE_FIXTURES_DIR,
+    IMAGES_FIXTURES_DIR,
     need_to_install_package_err,
 )
 from elf_builder import build_elf
@@ -297,6 +298,31 @@ class TestESP32Image(BaseTestCase):
             return image
         finally:
             try_delete(binpath)
+
+    @pytest.mark.parametrize(
+        "chip,bin_name",
+        [
+            ("esp32", "bootloader_esp32.bin"),
+            ("esp32s2", "esp_idf_blink_esp32s2.bin"),
+            ("esp32c3", "bootloader_esp32c3.bin"),
+        ],
+    )
+    def test_save_loaded_image(self, chip, bin_name, tmp_path):
+        # Segments loaded from a .bin file are plain ImageSegments without
+        # a name; saving such an image must not require one.
+        image = esptool.bin_image.LoadFirmwareImage(
+            chip, str(IMAGES_FIXTURES_DIR / bin_name)
+        )
+        saved = image.save(None)
+        assert saved
+
+        out_path = tmp_path / bin_name
+        out_path.write_bytes(saved)
+        reloaded = esptool.bin_image.LoadFirmwareImage(chip, str(out_path))
+        assert reloaded.entrypoint == image.entrypoint
+        assert [(s.addr, s.data) for s in reloaded.segments] == [
+            (s.addr, s.data) for s in image.segments
+        ]
 
     def test_bootloader(self):
         ELF = "esp32-bootloader.elf"
