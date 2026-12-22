@@ -2892,6 +2892,44 @@ class TestSlipReaderRead:
 
 
 @pytest.mark.host_test
+class TestTruncatedStatusResponse:
+    """Host tests for responses too short to hold the two status bytes."""
+
+    @pytest.mark.parametrize("data", [b"", b"\x00", b"\x01"])
+    def test_check_command_reports_short_response(self, data):
+        esp = MagicMock(spec=ESPLoader)
+        esp.command.return_value = (0, data)
+
+        with pytest.raises(
+            FatalError, match=f"Only got {len(data)} byte status response"
+        ):
+            ESPLoader.check_command(esp, "test op")
+
+    def test_check_command_still_reports_two_byte_status(self):
+        esp = MagicMock(spec=ESPLoader)
+        # Shorter than resp_data_len + status, but the status itself is whole.
+        esp.command.return_value = (0, b"\x01\x05")
+
+        with pytest.raises(FatalError, match="result was 0105"):
+            ESPLoader.check_command(esp, "test op", resp_data_len=4)
+
+    def test_command_ignores_mismatched_op_with_short_data(self):
+        esp = ESPLoader.__new__(ESPLoader)
+        esp._trace_enabled = False
+        esp._port = MagicMock()
+        esp._port.timeout = 1
+        esp.write = MagicMock()
+        # Response for a different op, with only one data byte: it cannot be
+        # the two-byte invalid-message status, so command() keeps retrying
+        # and finally reports the mismatch instead of indexing past the data.
+        packet = struct.pack("<BBHI", 1, 0xFF, 1, 0) + b"\x01"
+        esp.read = MagicMock(return_value=packet)
+
+        with pytest.raises(FatalError, match="Response doesn't match request"):
+            esp.command(op=0x08)
+
+
+@pytest.mark.host_test
 class TestSpiflashCommandMask:
     """Host tests for ESPLoader.run_spiflash_command() result masking."""
 

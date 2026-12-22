@@ -612,7 +612,11 @@ class ESPLoader:
 
                 if op is None or op_ret == op:
                     return val, data
-                if byte(data, 0) != 0 and byte(data, 1) == self.ROM_INVALID_RECV_MSG:
+                if (
+                    len(data) >= 2
+                    and byte(data, 0) != 0
+                    and byte(data, 1) == self.ROM_INVALID_RECV_MSG
+                ):
 
                     def drain_input_buffer(buffering_time=0.2):
                         """
@@ -680,8 +684,9 @@ class ESPLoader:
             # If we don't have enough data, check the first 2 bytes as status
             status_bytes = data[0:2]
             # Only care if the first byte is non-zero.
-            # If it is, the second byte is a reason.
-            if status_bytes[0] != 0:
+            # If it is, the second byte is a reason. A response shorter
+            # than the two status bytes has no reason byte to report.
+            if len(status_bytes) == STATUS_BYTES_LENGTH and status_bytes[0] != 0:
                 raise FatalError.WithResult(f"Failed to {op_description}", status_bytes)
             else:
                 raise FatalError(
