@@ -25,6 +25,8 @@ def byte(bitstr, index):
 
 def mask_to_shift(mask):
     """Return the index of the least significant bit in the mask"""
+    if mask <= 0:
+        raise ValueError(f"Mask must be a positive integer, got {mask}")
     shift = 0
     while mask & 0x1 == 0:
         shift += 1
