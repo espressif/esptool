@@ -145,7 +145,8 @@ class ImageSegment:
     """Wrapper class for a segment in an ESP image
     (very similar to a section in an ELFImage also)"""
 
-    def __init__(self, addr, data, file_offs=None, flags=0, align=4):
+    def __init__(self, addr, data, file_offs=None, flags=0, align=4, name=""):
+        self.name = name
         self.addr = addr
         self.data = data
         self.file_offs = file_offs
@@ -157,10 +158,14 @@ class ImageSegment:
                 4
             )  # pad all "real" ImageSegments 4 byte aligned length
 
+    @property
+    def display_name(self):
+        return self.name or f"segment at {self.addr:#010x}"
+
     def copy_with_new_addr(self, new_addr):
         """Return a new ImageSegment with same data, but mapped at
         a new address."""
-        return ImageSegment(new_addr, self.data, 0)
+        return ImageSegment(new_addr, self.data, 0, name=self.name)
 
     def split_image(self, split_len):
         """Return a new ImageSegment which splits "split_len" bytes
@@ -175,7 +180,8 @@ class ImageSegment:
         return result
 
     def __repr__(self):
-        r = f"len {len(self.data):#07x} load {self.addr:#010x}"
+        r = f"{self.name} " if self.name else ""
+        r += f"len {len(self.data):#07x} load {self.addr:#010x}"
         if self.file_offs is not None:
             r += f" file_offs {self.file_offs:#010x}"
         return r
@@ -216,15 +222,17 @@ class ImageSegment:
 
 
 class ELFSection(ImageSegment):
-    """Wrapper class for a section in an ELF image, has a section
-    name as well as the common properties of an ImageSegment."""
+    """Deprecated alias kept for backwards compatibility.
+    Use ImageSegment(..., name=...) directly."""
 
-    def __init__(self, name, addr, data, flags, align=4):
-        super().__init__(addr, data, flags=flags, align=align)
-        self.name = name.decode("utf-8")
-
-    def __repr__(self):
-        return f"{self.name} {super().__repr__()}"
+    def __init__(self, name, addr, data, flags=0, align=4):
+        super().__init__(
+            addr,
+            data,
+            flags=flags,
+            align=align,
+            name=name.decode("utf-8") if isinstance(name, bytes) else name,
+        )
 
 
 class BaseFirmwareImage:
@@ -325,23 +333,22 @@ class BaseFirmwareImage:
             )
         return segment_data
 
-    def save_segment(self, f, segment, checksum=None, segment_name=None):
+    def save_segment(self, f, segment, checksum=None):
         """
         Save the next segment to the image file,
         return next checksum value if provided
         """
         segment_data = self.maybe_patch_segment_data(f, segment.data)
         segment_len = len(segment_data)
-        segment_name = segment_name if segment_name is not None else ""
         if segment_len & 3:
             raise FatalError(
-                f"Invalid {segment_name} segment length {segment_len:#x}. "
+                f"Invalid length {segment_len:#x} of {segment.display_name}. "
                 "It has to be multiple of 4."
             )
         SIXTEEN_MB = 0x1000000
         if segment_len >= SIXTEEN_MB:
             raise FatalError(
-                f"Invalid {segment_name} segment length {segment_len:#x}. "
+                f"Invalid length {segment_len:#x} of {segment.display_name}. "
                 "The 16 MB limit has been exceeded."
             )
         f.write(struct.pack("<II", segment.addr, segment_len))
@@ -361,8 +368,7 @@ class BaseFirmwareImage:
             segment_len_remainder = segment_end_pos % self.IROM_ALIGN
             if segment_len_remainder < 0x24:
                 segment.data += b"\x00" * (0x24 - segment_len_remainder)
-        segment_name = getattr(segment, "name", None)
-        return self.save_segment(f, segment, checksum, segment_name)
+        return self.save_segment(f, segment, checksum)
 
     def read_checksum(self, f):
         """Return ESPLoader checksum from end of just-read image"""
@@ -807,7 +813,7 @@ class ESP32FirmwareImage(BaseFirmwareImage):
             # Patch to support ESP32-C6 union bus memmap
             # move ".flash.appdesc" segment to the top of the flash segment
             for segment in flash_segments:
-                if isinstance(segment, ELFSection) and segment.name == ".flash.appdesc":
+                if segment.name == ".flash.appdesc":
                     flash_segments.remove(segment)
                     flash_segments.insert(0, segment)
                     break
@@ -817,10 +823,7 @@ class ESP32FirmwareImage(BaseFirmwareImage):
             # So bootdesc will be at the very top of the binary at 0x20 offset
             # (in the first segment).
             for segment in ram_segments:
-                if (
-                    isinstance(segment, ELFSection)
-                    and segment.name == ".dram0.bootdesc"
-                ):
+                if segment.name == ".dram0.bootdesc":
                     ram_segments.remove(segment)
                     ram_segments.insert(0, segment)
                     break
@@ -865,7 +868,7 @@ class ESP32FirmwareImage(BaseFirmwareImage):
                 # and checksum (ROM bootloader will only care for RAM segments and its
                 # correct checksums)
                 for segment in ram_segments:
-                    checksum = self.save_segment(f, segment, checksum, segment.name)
+                    checksum = self.save_segment(f, segment, checksum)
                     total_segments += 1
                 self.append_checksum(f, checksum)
 
@@ -887,8 +890,13 @@ class ESP32FirmwareImage(BaseFirmwareImage):
                         pad_len += self.IROM_ALIGN
 
                     pad_len -= self.ROM_LOADER.BOOTLOADER_FLASH_OFFSET
-                    pad_segment = ImageSegment(0, b"\x00" * pad_len, f.tell())
-                    self.save_segment(f, pad_segment, None, segment.name)
+                    pad_segment = ImageSegment(
+                        0,
+                        b"\x00" * pad_len,
+                        f.tell(),
+                        name=f"padding before {segment.display_name}",
+                    )
+                    self.save_segment(f, pad_segment)
                     total_segments += 1
                     # check the alignment
                     assert (f.tell() + 8 + self.ROM_LOADER.BOOTLOADER_FLASH_OFFSET) % (
@@ -911,10 +919,13 @@ class ESP32FirmwareImage(BaseFirmwareImage):
                             if len(ram_segments[0].data) == 0:
                                 ram_segments.pop(0)
                         else:
-                            pad_segment = ImageSegment(0, b"\x00" * pad_len, f.tell())
-                        checksum = self.save_segment(
-                            f, pad_segment, checksum, segment.name
-                        )
+                            pad_segment = ImageSegment(
+                                0,
+                                b"\x00" * pad_len,
+                                f.tell(),
+                                name=f"padding before {segment.display_name}",
+                            )
+                        checksum = self.save_segment(f, pad_segment, checksum)
                         total_segments += 1
                     else:
                         # write the flash segment
@@ -927,7 +938,7 @@ class ESP32FirmwareImage(BaseFirmwareImage):
 
                 # flash segments all written, so write any remaining RAM segments
                 for segment in ram_segments:
-                    checksum = self.save_segment(f, segment, checksum, segment.name)
+                    checksum = self.save_segment(f, segment, checksum)
                     total_segments += 1
 
             if self.secure_pad:
@@ -955,7 +966,9 @@ class ESP32FirmwareImage(BaseFirmwareImage):
                 pad_len = (
                     self.IROM_ALIGN - align_past - checksum_space - space_after_checksum
                 ) % self.IROM_ALIGN
-                pad_segment = ImageSegment(0, b"\x00" * pad_len, f.tell())
+                pad_segment = ImageSegment(
+                    0, b"\x00" * pad_len, f.tell(), name="secure boot padding"
+                )
 
                 checksum = self.save_segment(f, pad_segment, checksum)
                 total_segments += 1
@@ -1100,7 +1113,7 @@ class ESP8266V3FirmwareImage(ESP32FirmwareImage):
             while len(flash_segments) > 0:
                 segment = flash_segments[0]
                 # remove 8 bytes empty data for insert segment header
-                if isinstance(segment, ELFSection) and segment.name == ".flash.rodata":
+                if segment.name == ".flash.rodata":
                     segment.data = segment.data[8:]
                 # write the flash segment
                 checksum = self.save_segment(f, segment, checksum)
@@ -1408,7 +1421,7 @@ class ELFFile:
         f.seek(sec_offs)
         string_table = f.read(sec_size)
 
-        # build the real list of ELFSections by reading the actual section names from
+        # build the real list of ImageSegments by reading the actual section names from
         # the string table section, and actual data for each section
         # from the ELF file itself
         def lookup_string(offs):
@@ -1437,22 +1450,22 @@ class ELFFile:
 
             if sec_type in PROG_SEC_TYPES:
                 self.sections.append(
-                    ELFSection(
-                        lookup_string(n_offs),
+                    ImageSegment(
                         lma,
                         read_data(offs, size),
                         flags=_flags,
                         align=align,
+                        name=lookup_string(n_offs).decode("utf-8"),
                     )
                 )
             elif sec_type == SEC_TYPE_NOBITS:
                 self.nobits_sections.append(
-                    ELFSection(
-                        lookup_string(n_offs),
+                    ImageSegment(
                         lma,
                         b"",
                         flags=_flags,
                         align=align,
+                        name=lookup_string(n_offs).decode("utf-8"),
                     )
                 )
 
@@ -1497,7 +1510,9 @@ class ELFFile:
             return f.read(size)
 
         prog_segments = [
-            ELFSection(b"PHDR", lma, read_data(offs, size), flags=_flags, align=_align)
+            ImageSegment(
+                lma, read_data(offs, size), flags=_flags, align=_align, name="PHDR"
+            )
             for (_type, lma, size, offs, _flags, _align) in prog_segments
             if lma != 0 and size > 0
         ]
