@@ -17,7 +17,7 @@ from conftest import need_to_install_package_err
 import pytest
 
 try:
-    from esptool.util import byte
+    from esptool.util import FatalError, byte
     from esptool.uf2_writer import UF2Writer
     from esptool.targets import CHIP_DEFS
 except ImportError:
@@ -408,9 +408,9 @@ class TestUF2:
             payload = block.data[: block.payloadSize]
             if md5_enable:
                 md5_obj = hashlib.md5(payload)
-                md5_part = block.data[
-                    block.payloadSize : block.payloadSize + UF2Writer.UF2_MD5_PART_SIZE
-                ]
+                # The UF2 specification puts the MD5 region in the last
+                # 24 bytes of the data area, not right after the payload.
+                md5_part = block.data[-UF2Writer.UF2_MD5_PART_SIZE :]
                 address, length = struct.unpack("<II", md5_part[: -md5_obj.digest_size])
                 md5sum = md5_part[-md5_obj.digest_size :]
                 assert address == block.targetAddr
@@ -511,3 +511,21 @@ class TestUF2:
             [(0x100, self.generate_binary(1)), (0x2000, self.generate_binary(1))],
             md5_enable=False,
         )
+
+    @pytest.mark.parametrize(
+        "chunk_size,md5_enable",
+        [
+            (0, True),
+            (-256, True),
+            # Payload plus the 24-byte MD5 region must fit the data area.
+            (UF2Writer.UF2_DATA_SIZE - UF2Writer.UF2_MD5_PART_SIZE + 4, True),
+            (UF2Writer.UF2_DATA_SIZE + 4, False),
+        ],
+    )
+    def test_invalid_chunk_size(self, chunk_size, md5_enable):
+        of_name = self.generate_binary(0)
+        try:
+            with pytest.raises(FatalError, match="UF2 chunk size"):
+                UF2Writer(0, of_name, chunk_size, md5_enabled=md5_enable)
+        finally:
+            os.unlink(of_name)
