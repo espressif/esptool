@@ -486,7 +486,7 @@ class ESPLoader(object):
             # reply with more sync responses than expected.
             for retry in range(100):
                 p = self.read()
-                if len(p) < 8:
+                if len(p) < 10:  # 8-byte header + at least 2 status bytes
                     continue
                 (resp, op_ret, len_ret, val) = struct.unpack("<BBHI", p[:8])
                 if resp != 1:
