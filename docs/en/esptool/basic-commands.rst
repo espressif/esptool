@@ -428,7 +428,7 @@ Gaps between the files will be filled with `0x00` bytes.
 
 **UF2 options:**
 
-*  The ``--chunk-size`` option will set what portion of 512 byte block will be used for data. A common value is 256 bytes. By default, the largest possible value will be used.
+*  The ``--chunk-size`` option will set what portion of 512 byte block will be used for data. A common value is 256 bytes. By default, the largest possible value will be used (452 bytes, or 476 bytes with ``--md5-disable``).
 *  The ``--md5-disable`` option will disable MD5 checksums at the end of each block. This can be useful for integration with e.g. `tinyuf2 <https://github.com/adafruit/tinyuf2>`__.
 
 .. code:: sh
