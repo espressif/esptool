@@ -2917,6 +2917,9 @@ def _parse_app_info(app_info_segment):
     # More info about the app_info struct can be found at:
     # https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description
     APP_DESC_STRUCT_FMT = "<II" + "8s" + "32s32s16s16s32s32sHHB" + "3s" + "72s"
+    if len(app_info) < struct.calcsize(APP_DESC_STRUCT_FMT):
+        return None
+
     (
         magic_word,
         secure_version,
