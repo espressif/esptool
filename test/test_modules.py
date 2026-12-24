@@ -37,3 +37,18 @@ def test_reed_solomon_encoding():
         # Encode the original 32 bytes of data
         encoded_data = rs.encode([x for x in bin_base])
         assert encoded_data == bytearray.fromhex(pair[0] + pair[1])
+
+
+@pytest.mark.host_test
+def test_mask_to_shift():
+    from esptool.util import mask_to_shift
+
+    assert mask_to_shift(0x1) == 0
+    assert mask_to_shift(0xF0) == 4
+    assert mask_to_shift(0x8000) == 15
+
+    # A zero mask has no least significant bit; it must not loop forever.
+    with pytest.raises(ValueError):
+        mask_to_shift(0)
+    with pytest.raises(ValueError):
+        mask_to_shift(-1)
