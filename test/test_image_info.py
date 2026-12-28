@@ -7,6 +7,7 @@ import tempfile
 
 import pytest
 from conftest import need_to_install_package_err
+from elf_builder import build_elf
 
 try:
     import esptool  # noqa: F401
@@ -154,6 +155,18 @@ class TestImageInfo:
         out = self.run_image_info("auto", "bootloader_esp32.bin")
         assert "Application Information" not in out
         out = self.run_image_info("auto", ESP8266_BIN)
+        assert "Application Information" not in out
+
+    def test_drom_segment_smaller_than_app_info(self, tmp_path):
+        # Images not built with ESP-IDF have no app description, so their DROM
+        # segment can be smaller than the esp_app_desc_t struct (256 bytes)
+        from esptool.cmds import elf2image
+
+        elf, image = str(tmp_path / "app.elf"), str(tmp_path / "app.bin")
+        build_elf(elf, "riscv", [(".flash.rodata", 0x3C000020, 0x80, "ro")])
+        elf2image(elf, "esp32c3", image)
+        out = self.run_image_info("esp32c3", image)
+        assert "Validation hash: " in out
         assert "Application Information" not in out
 
     def test_bootloader_info(self):
