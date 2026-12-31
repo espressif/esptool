@@ -1008,8 +1008,8 @@ def validate_signature_block(image_content: bytes, sig_blk_num: int) -> bytes | 
 
     # note: in case of ECDSA key, the exact fields in the middle are wrong
     # (but unused here)
-    magic, version, _, _, _, _, _, _, blk_crc = struct.unpack(
-        "<BBxx32s384sI384sI384sI16x", sig_blk
+    magic, version, ecdsa_sha_version, _, _, _, _, _, _, blk_crc = struct.unpack(
+        "<BBBx32s384sI384sI384sI16x", sig_blk
     )
 
     # The signature block(1216 bytes) consists of the data part(1196 bytes)
@@ -1018,6 +1018,11 @@ def validate_signature_block(image_content: bytes, sig_blk_num: int) -> bytes | 
 
     is_invalid_block = magic != SIG_BLOCK_MAGIC
     is_invalid_block |= version not in [SIG_BLOCK_VERSION_RSA, SIG_BLOCK_VERSION_ECDSA]
+    if version == SIG_BLOCK_VERSION_ECDSA:
+        is_invalid_block |= ecdsa_sha_version not in (
+            ECDSA_SHA_256,
+            ECDSA_SHA_384,
+        )
 
     if is_invalid_block or blk_crc != calc_crc & 0xFFFFFFFF:  # Signature block invalid
         return None
@@ -1073,6 +1078,13 @@ def verify_signature_v2(
             log.print(f"Signature block {sig_blk_num} invalid. Skipping.")
             continue
         _, version, ecdsa_sha_version = struct.unpack("<BBBx", sig_blk[:4])
+        key_is_rsa = isinstance(vk, rsa.RSAPublicKey)
+        if (version == SIG_BLOCK_VERSION_RSA) != key_is_rsa:
+            log.print(
+                f"Signature block {sig_blk_num} is not signed by the supplied key. "
+                "Checking the next block..."
+            )
+            continue
 
         if version == SIG_BLOCK_VERSION_ECDSA and ecdsa_sha_version == ECDSA_SHA_384:
             blk_digest = struct.unpack("<48s", sig_blk[4:52])[0]
@@ -1108,7 +1120,12 @@ def verify_signature_v2(
                         "B96s96s951x4x16x", sig_blk[52:]
                     )
 
-                assert curve_id in (CURVE_ID_P192, CURVE_ID_P256, CURVE_ID_P384)
+                if curve_id not in (CURVE_ID_P192, CURVE_ID_P256, CURVE_ID_P384):
+                    log.print(
+                        f"Signature block {sig_blk_num} contains an invalid curve ID. "
+                        "Checking the next block..."
+                    )
+                    continue
 
                 # length of each number in the keypair
                 if curve_id == CURVE_ID_P192:
