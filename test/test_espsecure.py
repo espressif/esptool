@@ -19,7 +19,7 @@ from conftest import SECURE_FIXTURES_DIR, need_to_install_package_err
 
 try:
     import espsecure
-    from espsecure import SECTOR_SIZE
+    from espsecure import SECTOR_SIZE, SIG_BLOCK_SIZE
 except ImportError:
     need_to_install_package_err()
 
@@ -646,6 +646,60 @@ class TestSigning(EspSecureTestCase):
                 f"{self._get_imagepath('bootloader_signed.bin')}"
             )
         assert "Invalid datafile" in cm.value.output.decode("utf-8")
+
+    @pytest.mark.parametrize(
+        "keyfile, datafile",
+        [
+            ("ecdsa256_secure_boot_signing_pubkey.pem", "bootloader_signed_v2_rsa.bin"),
+            (
+                "rsa_secure_boot_signing_pubkey.pem",
+                "bootloader_signed_v2_ecdsa256.bin",
+            ),
+        ],
+        ids=["rsa_signed_ecdsa_key", "ecdsa_signed_rsa_key"],
+    )
+    def test_verify_signature_v2_key_type_mismatch(self, keyfile, datafile):
+        with pytest.raises(subprocess.CalledProcessError) as cm:
+            self.run_espsecure(
+                f"verify-signature --version 2 "
+                f"--keyfile {self._get_imagepath(keyfile)} "
+                f"{self._get_imagepath(datafile)}"
+            )
+        output = cm.value.output.decode("utf-8")
+        assert "Signature could not be verified with the provided key." in output
+        assert "Traceback" not in output
+
+    @pytest.mark.parametrize(
+        "field_offset, value",
+        [(2, 0xFF), (36, 0xFF)],
+        ids=["ecdsa_sha_version", "curve_id"],
+    )
+    def test_verify_signature_v2_invalid_ecdsa_block(self, field_offset, value):
+        with self._open("bootloader_signed_v2_ecdsa256.bin") as f:
+            image = f.read()
+        block_offset = len(image) - SECTOR_SIZE
+        signed = bytearray(image)
+        signed[block_offset + field_offset] = value
+        block = signed[block_offset : block_offset + SIG_BLOCK_SIZE]
+        block[1196:1200] = struct.pack("<I", zlib.crc32(block[:1196]) & 0xFFFFFFFF)
+        signed[block_offset : block_offset + SIG_BLOCK_SIZE] = block
+
+        with tempfile.NamedTemporaryFile(delete=False) as tmp:
+            tmp.write(signed)
+            tmp_path = tmp.name
+        try:
+            with pytest.raises(subprocess.CalledProcessError) as cm:
+                self.run_espsecure(
+                    f"verify-signature --version 2 "
+                    f"--keyfile "
+                    f"{self._get_imagepath('ecdsa256_secure_boot_signing_pubkey.pem')} "
+                    f"{tmp_path}"
+                )
+            output = cm.value.output.decode("utf-8")
+            assert "Signature could not be verified with the provided key." in output
+            assert "Traceback" not in output
+        finally:
+            os.unlink(tmp_path)
 
     @pytest.mark.parametrize("scheme", ["rsa", "ecdsa192", "ecdsa256", "ecdsa384"])
     def test_verify_signature_multi_signed_wrong_key(self, scheme):
